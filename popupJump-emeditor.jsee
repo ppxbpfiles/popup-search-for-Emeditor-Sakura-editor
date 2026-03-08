@@ -1,0 +1,132 @@
+#language = "JScript"
+// License: MIT
+
+// popupJump-like macro for EmEditor
+// Inspired by:
+// popupJump.js(Merywiki)
+
+var MENU_WIDTH = 66;
+var MAX_ITEMS = 200;
+
+main();
+
+function main() {
+  var sel = document.selection;
+  var termInfo = getSearchTerm(sel);
+  var currentLine = sel.GetActivePointY(eePosLogical);
+  var menu;
+  var hits;
+  var id;
+
+  if (!termInfo || !termInfo.term || isNoise(termInfo.term)) {
+    return;
+  }
+
+  hits = collectHits(termInfo.term);
+  if (hits.length <= 1) {
+    if (hits.length === 1) {
+      jumpToResult(hits[0].line, termInfo.term);
+    }
+    return;
+  }
+
+  menu = CreatePopupMenu();
+  addHitsToMenu(menu, hits, currentLine);
+  id = menu.Track(eePosMouse);
+  if (id > 0) {
+    jumpToResult(id, termInfo.term);
+  }
+}
+
+function getSearchTerm(sel) {
+  var text = "";
+  if (sel.IsEmpty) {
+    sel.SelectWord();
+  }
+  text = trim(sel.Text);
+  sel.Collapse();
+  return text ? { term: text } : null;
+}
+
+function collectHits(term) {
+  var hits = [];
+  var total = document.GetLines();
+  var i;
+  var lineText;
+  var lowerTerm = term.toLowerCase();
+
+  for (i = 1; i <= total && hits.length < MAX_ITEMS; i++) {
+    lineText = document.GetLine(i);
+    if (lineText.toLowerCase().indexOf(lowerTerm) < 0) {
+      continue;
+    }
+    hits.push({
+      line: i,
+      text: cleanupLine(lineText)
+    });
+  }
+
+  return hits;
+}
+
+function addHitsToMenu(menu, hits, currentLine) {
+  var i;
+  var item;
+  var flags;
+  var label;
+
+  for (i = 0; i < hits.length; i++) {
+    item = hits[i];
+    flags = item.line === currentLine ? eeMenuChecked : 0;
+    label = padLine(item.line) + " : " + shorten(item.text, MENU_WIDTH);
+    menu.Add(label, item.line, flags);
+  }
+}
+
+function jumpToResult(lineNo, term) {
+  var lineText = document.GetLine(lineNo);
+  var startCol = findMatchColumn(lineText, term);
+  if (startCol < 1) {
+    document.selection.SetAnchorPoint(eePosLogical, 1, lineNo);
+    document.selection.SetActivePoint(eePosLogical, 1, lineNo, false);
+    return;
+  }
+  document.selection.SetAnchorPoint(eePosLogical, startCol, lineNo);
+  document.selection.SetActivePoint(eePosLogical, startCol + term.length, lineNo, true);
+}
+
+function findMatchColumn(lineText, term) {
+  var index;
+  if (!lineText || !term) {
+    return -1;
+  }
+  index = lineText.toLowerCase().indexOf(term.toLowerCase());
+  return index >= 0 ? index + 1 : -1;
+}
+
+function cleanupLine(s) {
+  return trim(s.replace(/\t/g, "    "));
+}
+
+function shorten(s, maxLen) {
+  if (s.length <= maxLen) {
+    return s;
+  }
+  return s.substring(0, maxLen) + "...";
+}
+
+function padLine(n) {
+  var s = String(n);
+  while (s.length < 4) {
+    s = " " + s;
+  }
+  return s;
+}
+
+function isNoise(s) {
+  return "\t .,;:(){}[]+-=\"\\".indexOf(s) >= 0;
+}
+
+function trim(s) {
+  return String(s).replace(/^\s+|\s+$/g, "");
+}
